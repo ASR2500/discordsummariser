@@ -1,6 +1,27 @@
-def main():
-    print("Hello from discordsummbot!")
+import discord
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
 
 
-if __name__ == "__main__":
-    main()
+intents = discord.Intents.default()
+intents.message_content = True
+
+client = discord.Client(intents=intents)
+
+
+@client.event
+async def on_ready():
+    return print(f"Registration complete on ID: {client.user}")
+
+@client.event
+async def on_message(message):
+
+    if client.user == message.author:
+        return
+
+    if message.content.startswith("$hello"):
+        await message.channel.send("Hello")
+
+client.run(os.getenv("BOT_TOKEN"))    
