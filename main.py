@@ -1,4 +1,5 @@
 import discord
+from io import BytesIO
 from dotenv import load_dotenv
 import os
 import logging
@@ -14,7 +15,9 @@ class SummClient(discord.Client):
         await tree.sync()
 
 
-client = SummClient(intents=discord.Intents.default())
+intents = discord.Intents.default()
+intents.message_content = True
+client = SummClient(intents=intents)
 tree = discord.app_commands.CommandTree(client)
 
 
@@ -26,16 +29,51 @@ async def on_ready():
 @tree.command(name="summ", description="Summarise recent messages")
 @discord.app_commands.describe(
     mode="Choose duration (in hours) or messages (by count)",
-    amount="Enter the number of hours or messages (minimum 1)",
+    amount="Enter hours (minimum 1) or messages (1–1000)",
 )
 async def summ(
     interaction: discord.Interaction,
     mode: Literal["duration", "messages"],
     amount: discord.app_commands.Range[int, 1],
 ):
-    await interaction.response.send_message(
-        f"Mode: {mode} · Amount: {amount}. Summaries are coming soon."
-    )
+    if mode == "duration":
+        await interaction.response.send_message("Duration mode is coming soon.", ephemeral=True)
+        return
+
+    channel = interaction.channel
+    if not isinstance(channel, discord.abc.Messageable):
+        await interaction.response.send_message("This channel has no message history.", ephemeral=True)
+        return
+    if amount > 1000:
+        await interaction.response.send_message("Request up to 1,000 messages at a time.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        messages = []
+        async for message in channel.history(limit=None, before=interaction, oldest_first=False):
+            if message.author.id == interaction.client.user.id:
+                continue
+            body = "\n".join(filter(None, [message.content, *(a.url for a in message.attachments)]))
+            messages.append(f"{message.author.display_name}: {body or '[No text]'}")
+            if len(messages) == amount:
+                break
+    except discord.Forbidden:
+        await interaction.edit_original_response(content="I can't read this channel's history.")
+        return
+    except discord.HTTPException:
+        await interaction.edit_original_response(content="Couldn't fetch messages. Please try again.")
+        return
+
+    transcript = "\n".join(reversed(messages))
+    if len(transcript) > 2000:
+        file = discord.File(BytesIO(transcript.encode("utf-8")), filename="messages.txt")
+        await interaction.edit_original_response(attachments=[file])
+    else:
+        await interaction.edit_original_response(
+            content=transcript or "No messages found.",
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
 
 client.run(os.getenv("BOT_TOKEN"), log_handler=handler)  
