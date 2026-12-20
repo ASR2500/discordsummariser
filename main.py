@@ -2,6 +2,7 @@ import discord
 from dotenv import load_dotenv
 import os
 import logging
+from typing import Literal
 
 load_dotenv()
 
@@ -23,8 +24,18 @@ async def on_ready():
 
 
 @tree.command(name="summ", description="Summarise recent messages")
-async def summ(interaction: discord.Interaction):
-    await interaction.response.send_message("Summaries are coming soon.")
+@discord.app_commands.describe(
+    mode="Choose duration (in hours) or messages (by count)",
+    amount="Enter the number of hours or messages (minimum 1)",
+)
+async def summ(
+    interaction: discord.Interaction,
+    mode: Literal["duration", "messages"],
+    amount: discord.app_commands.Range[int, 1],
+):
+    await interaction.response.send_message(
+        f"Mode: {mode} · Amount: {amount}. Summaries are coming soon."
+    )
 
 
 client.run(os.getenv("BOT_TOKEN"), log_handler=handler)  
