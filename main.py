@@ -1,4 +1,5 @@
 import discord
+from datetime import timedelta
 from io import BytesIO
 from dotenv import load_dotenv
 import os
@@ -36,33 +37,40 @@ async def summ(
     mode: Literal["duration", "messages"],
     amount: discord.app_commands.Range[int, 1],
 ):
-    if mode == "duration":
-        await interaction.response.send_message("Duration mode is coming soon.", ephemeral=True)
-        return
-
     channel = interaction.channel
     if not isinstance(channel, discord.abc.Messageable):
         await interaction.response.send_message("This channel has no message history.", ephemeral=True)
         return
-    if amount > 1000:
+    if mode == "messages" and amount > 1000:
         await interaction.response.send_message("Request up to 1,000 messages at a time.", ephemeral=True)
         return
 
-    await interaction.response.defer(ephemeral=True, thinking=True)
+    await interaction.response.defer(thinking=True)
+    after = None
+    if mode == "duration":
+        # A window longer than the channel's lifetime includes its entire history.
+        age = interaction.created_at - discord.utils.snowflake_time(channel.id)
+        if amount * 3600 < age.total_seconds():
+            after = interaction.created_at - timedelta(hours=amount)
+
     try:
         messages = []
-        async for message in channel.history(limit=None, before=interaction, oldest_first=False):
+        async for message in channel.history(
+            limit=None, before=interaction, after=after, oldest_first=False
+        ):
             if message.author.id == interaction.client.user.id:
                 continue
             body = "\n".join(filter(None, [message.content, *(a.url for a in message.attachments)]))
             messages.append(f"{message.author.display_name}: {body or '[No text]'}")
-            if len(messages) == amount:
+            if mode == "messages" and len(messages) == amount:
                 break
     except discord.Forbidden:
-        await interaction.edit_original_response(content="I can't read this channel's history.")
+        await interaction.delete_original_response()
+        await interaction.followup.send("I can't read this channel's history.", ephemeral=True)
         return
     except discord.HTTPException:
-        await interaction.edit_original_response(content="Couldn't fetch messages. Please try again.")
+        await interaction.delete_original_response()
+        await interaction.followup.send("Couldn't fetch messages. Please try again.", ephemeral=True)
         return
 
     transcript = "\n".join(reversed(messages))
