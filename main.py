@@ -30,19 +30,22 @@ async def on_ready():
 @tree.command(name="summ", description="Summarise recent messages")
 @discord.app_commands.describe(
     mode="Choose duration (in hours) or messages (by count)",
-    amount="Enter hours (minimum 1) or messages (1–1000)",
+    amount="Enter 1–72 hours or 1–1000 messages",
 )
 async def summ(
     interaction: discord.Interaction,
     mode: Literal["duration", "messages"],
-    amount: discord.app_commands.Range[int, 1],
+    amount: discord.app_commands.Range[int, 1, 1000],
 ):
     channel = interaction.channel
     if not isinstance(channel, discord.abc.Messageable):
         await interaction.response.send_message("This channel has no message history.", ephemeral=True)
         return
-    if mode == "messages" and amount > 1000:
-        await interaction.response.send_message("Request up to 1,000 messages at a time.", ephemeral=True)
+    limit, unit = (72, "hours") if mode == "duration" else (1000, "messages")
+    if not 1 <= amount <= limit:
+        await interaction.response.send_message(
+            f"Enter between 1 and {limit:,} {unit}.", ephemeral=True
+        )
         return
 
     await interaction.response.defer(thinking=True)
